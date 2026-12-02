@@ -4,7 +4,7 @@ exclude = []
 
 [releases]
 # Targets that also announce prereleases, and releases with no new features or fixes: any of "discord", "telegram", "reddit", "x".
-prereleases = ["discord", "telegram"]
+prereleases = ["discord", "telegram", "x"]
 maintenance = ["discord", "telegram"]
 
 # Repositories whose published releases are posted: the name used in posts, the index that must list a release
