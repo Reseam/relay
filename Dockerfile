@@ -6,6 +6,7 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 
 COPY tsconfig.json config.toml ./
+COPY assets ./assets
 COPY src ./src
 
 ARG VERSION=dev

@@ -8,10 +8,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "@sinclair/typebox": "^0.34.49",
     "@steipete/bird": "0.8.0",
     "elysia": "^1.4.28",
     "impit": "0.14.9",
+    "satori": "0.64.3",
     "x-client-transaction-id": "0.3.2"
   },
   "devDependencies": {

@@ -2,7 +2,7 @@ import type { ApiEvent } from "./api";
 import type { Announced } from "./announced";
 import type { Config, Settings } from "./config";
 import { repositoriesOf, type Event } from "./forgejo";
-import { releaseMedia, releaseNotes, withoutMedia } from "./notes";
+import { notesMarkdown, parseNotes, releaseMedia, withoutMedia } from "./notes";
 import { toNotice } from "./notice";
 import { listedNotes, toRelease, USER_FACING, type Release, type Timing } from "./release";
 import { discordFeed, discordPosts, discordRequests } from "./targets/discord";
@@ -64,12 +64,14 @@ export function createRelay(settings: Settings, feeds: Feeds, announced: Announc
     const notes = await listedNotes(fetcher, release, timing);
     const kind = release.prerelease ? "prerelease" : notes === undefined || USER_FACING.test(notes) ? "release" : "maintenance";
     const description = notes ?? release.notes;
+    const parsed = parseNotes(description);
     post(feeds.releases, {
       kind,
       title: `${release.product} ${release.tag}`,
-      body: releaseNotes(description),
+      body: notesMarkdown(parsed),
       url: release.page.replace("{version}", release.version),
       media: releaseMedia(description),
+      card: { product: release.product, version: release.version, published: release.published, prerelease: release.prerelease, notes: parsed },
     });
   }
 

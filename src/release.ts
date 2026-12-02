@@ -10,7 +10,7 @@ const IndexSchema = Type.Object({
 const ANNOUNCE_WINDOW_MS = 60 * 60 * 1000;
 export const USER_FACING = /^\s*[-*+]\s+(feat|fix|perf)(\(|!|:)/m;
 
-export type Release = { repo: string; product: string; version: string; tag: string; notes: string; prerelease: boolean; index: string; page: string };
+export type Release = { repo: string; product: string; version: string; tag: string; notes: string; prerelease: boolean; published: string; index: string; page: string };
 export type Timing = { pollMs: number; waitMs: number };
 
 // Publishing a draft reaches the webhook as "updated", never "published". Forgejo stamps published_at
@@ -28,6 +28,7 @@ export function toRelease(event: Event, settings: Settings["releases"]): Release
     tag: release.tag_name,
     notes: release.body.trim(),
     prerelease: release.prerelease,
+    published: release.published_at,
     index: repo.index,
     page: repo.page,
   };

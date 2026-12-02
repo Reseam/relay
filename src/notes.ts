@@ -1,7 +1,10 @@
-type ChangeKind = "feat" | "fix" | "perf";
+export type ChangeKind = "feat" | "fix" | "perf";
 export type Media = { name: string; url: string; kind: "image" | "animation" | "video" };
+export type Change = { app?: string; text: string };
+export type NoteSection = { kind: ChangeKind; changes: Change[] };
+export type ReleaseNotes = { prose: string; sections: NoteSection[]; engine?: string };
 
-const SECTIONS: Record<ChangeKind, string> = { feat: "New", fix: "Fixed", perf: "Faster" };
+export const SECTIONS: Record<ChangeKind, string> = { feat: "New", fix: "Fixed", perf: "Faster" };
 const CONVENTIONAL = /^\s*[-*+]\s+(\w+)(?:\(([^)]+)\))?!?:\s+(.+)$/;
 const MEDIA = /^\s*!\[([^\]]*)\]\((https:\/\/[^\s()]+)\)\s*$/;
 const MEDIA_KINDS: Record<string, Media["kind"]> = { gif: "animation", mp4: "video", webm: "video" };
@@ -33,8 +36,8 @@ export function releaseMedia(description: string): Media[] {
  * Release notes as reseam.app and Reseam Manager show them: `- type(scope): text` commit lines become New, Fixed
  * and Faster, by app, and internal commits and media are left out. Other lines stay as written.
  */
-export function releaseNotes(description: string) {
-  const sections = new Map<ChangeKind, string[]>();
+export function parseNotes(description: string): ReleaseNotes {
+  const sections = new Map<ChangeKind, Change[]>();
   const prose: string[] = [];
   for (const line of description.split("\n")) {
     if (MEDIA.test(line)) continue;
@@ -46,16 +49,27 @@ export function releaseNotes(description: string) {
     const [, type, scope, text] = match;
     const kind = type!.toLowerCase();
     if (!(kind in SECTIONS)) continue;
-    const change = text!.charAt(0).toUpperCase() + text!.slice(1);
-    sections.set(kind as ChangeKind, [...(sections.get(kind as ChangeKind) ?? []), scope ? `**${scopeName(scope)}:** ${change}` : change]);
+    const change = { app: scope && scopeName(scope), text: text!.charAt(0).toUpperCase() + text!.slice(1) };
+    sections.set(kind as ChangeKind, [...(sections.get(kind as ChangeKind) ?? []), change]);
   }
-  const parts = [
-    prose.join("\n").trim(),
-    ...(Object.keys(SECTIONS) as ChangeKind[])
-      .filter((kind) => sections.has(kind))
-      .map((kind) => [`**${SECTIONS[kind]}**`, ...sections.get(kind)!.map((change) => `- ${change}`)].join("\n")),
-  ].filter(Boolean);
-  if (parts.length > 0) return parts.join("\n\n");
-  const engine = ENGINE.exec(description)?.[1];
-  return `Maintenance release with no changes to note${engine ? `. Runs on engine ${engine}` : ""}.`;
+  return {
+    prose: prose.join("\n").trim(),
+    sections: (Object.keys(SECTIONS) as ChangeKind[]).filter((kind) => sections.has(kind)).map((kind) => ({ kind, changes: sections.get(kind)! })),
+    engine: ENGINE.exec(description)?.[1],
+  };
+}
+
+/** What a release with nothing to note says instead. */
+export function summary(notes: ReleaseNotes) {
+  if (notes.prose || notes.sections.length > 0) return notes.prose;
+  return `Maintenance release with no changes to note${notes.engine ? `. Runs on engine ${notes.engine}` : ""}.`;
+}
+
+export function notesMarkdown(notes: ReleaseNotes) {
+  return [
+    summary(notes),
+    ...notes.sections.map(({ kind, changes }) =>
+      [`**${SECTIONS[kind]}**`, ...changes.map(({ app, text }) => `- ${app ? `**${app}:** ${text}` : text}`)].join("\n"),
+    ),
+  ].filter(Boolean).join("\n\n");
 }

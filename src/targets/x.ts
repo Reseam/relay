@@ -1,12 +1,16 @@
 import { TwitterClient, type TwitterClientOptions } from "@steipete/bird";
 import { ClientTransaction, fetchXDocument } from "x-client-transaction-id";
+import { renderCard } from "../card";
 import type { Config } from "../config";
 import type { Media } from "../notes";
-import type { PostTarget } from "./http";
+import type { Post, PostTarget } from "./http";
 
 type XConfig = NonNullable<Config["x"]>;
 
-const PICTURES = 4;
+const PICTURES = 20;
+const ALT_LENGTH = 1000;
+
+type Upload = { data: Uint8Array; mimeType: string; alt: string };
 
 // x.com rejects a post as automated (error 226) unless its x-client-transaction-id signs the method and
 // path the way the web app does. bird sends a random one, so every request gets a real one here.
@@ -26,18 +30,26 @@ class WebClient extends TwitterClient {
   }
 }
 
-// A post holds four images, or one video or animation.
-async function attach(client: TwitterClient, media: Media[]) {
-  const pictures = media.filter((item) => item.kind === "image").slice(0, PICTURES);
+// A media file that cannot be fetched is left out rather than costing the post its other images.
+async function download(item: Media): Promise<Upload[]> {
+  const response = await fetch(item.url);
+  if (!response.ok) {
+    console.error(`x: ${item.url} answered ${response.status}`);
+    return [];
+  }
+  return [{ data: new Uint8Array(await response.arrayBuffer()), mimeType: response.headers.get("content-type")!, alt: item.name }];
+}
+
+// A post holds twenty images, or one video or animation. A release's notes go first, as images of its page,
+// since a post's text has no room for them.
+async function attach(client: TwitterClient, item: Post) {
+  const cards = item.card ? await renderCard(item.card) : [];
+  const pictures = item.media.filter((media) => media.kind === "image").slice(0, Math.max(0, PICTURES - cards.length));
+  const fetched = await Promise.all((cards.length + pictures.length > 0 ? pictures : item.media.slice(0, 1)).map(download));
+  const uploads: Upload[] = [...cards.map((page) => ({ data: page.png, mimeType: "image/png", alt: page.alt })), ...fetched.flat()];
   return Promise.all(
-    (pictures.length > 0 ? pictures : media.slice(0, 1)).map(async (item) => {
-      const response = await fetch(item.url);
-      if (!response.ok) throw new Error(`${item.url} answered ${response.status}`);
-      const uploaded = await client.uploadMedia({
-        data: new Uint8Array(await response.arrayBuffer()),
-        mimeType: response.headers.get("content-type")!,
-        alt: item.name,
-      });
+    uploads.slice(0, PICTURES).map(async (upload) => {
+      const uploaded = await client.uploadMedia({ ...upload, alt: upload.alt.slice(0, ALT_LENGTH) });
       if (!uploaded.mediaId) throw new Error(uploaded.error);
       return uploaded.mediaId;
     }),
@@ -55,7 +67,7 @@ export function xReleases(config: XConfig): PostTarget {
       const client = new WebClient({ cookies }, await ClientTransaction.create(await fetchXDocument()));
       const headline = item.kind === "announcement" ? item.title : `${item.title} is out.`;
       // A release is announced even when its media cannot be attached.
-      const media = await attach(client, item.media).catch((error: Error) => {
+      const media = await attach(client, item).catch((error: Error) => {
         console.error(`x: ${error.message}`);
         return [];
       });
